@@ -1,6 +1,6 @@
 // 英語（単語＋長文）— オフライン用
 // 中身を変えたら VERSION を変える。
-const VERSION = 'eigo-20261211f';
+const VERSION = 'eigo-20261212a';
 const FILES = ['./', './index.html', './tango.html', './chobun.html', './wallet.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(u => new Request(u, {cache: 'reload'})))).then(() => self.skipWaiting()));

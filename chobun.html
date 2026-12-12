@@ -273,7 +273,7 @@ const ET_ASOF='';
 </script>
 <script>
 {
-const VER='2026-12-10b（［読み始める］を押してからタイマー開始）';
+const VER='2026-12-12（記録の控えを圧縮・ファイルで送る）';
 const KEY='kyotsu_read_v2';
 const STG=[0,180,450,1200,2500,4500,7000,10000];
 const STN=['箱（まだ起動していない）','起動！','走れるようになった','アームを装備','飛べるようになった','スキャナー搭載','大型農業メカ','マスターユニット'];
@@ -613,10 +613,10 @@ function recText(){
   const hard=Object.entries(S.words).filter(([,v])=>v.ng>0).sort((a,b)=>b[1].ng-a[1].ng).slice(0,10).map(([k])=>k);if(hard.length)L.push('間違えやすい言葉：'+hard.join(', '));
   L.push('記録の控え：'+backup());return L.join('\n');
 }
-function backup(){const o=Object.assign({},S,{prog:null});return 'KTR:'+btoa(unescape(encodeURIComponent(JSON.stringify(o))))}
+function backup(){const o=Object.assign({},S,{prog:null});return 'KTR:'+PTW.pack(o)}
 function recS(msg){
   const qt=Object.entries(S.qt);
-  render(top('記録')+`<div class="wrap">${msg?`<div class="card" style="border-color:var(--g)">${esc(msg)}</div>`:''}${ptsCard()}<div class="card"><h3 style="font-size:18px">身に付けたスキル</h3>${EPS.map(e=>`<div style="margin:4px 0">${S.done[e.id]?'✅':'⬜'} 第${e.no}章　${esc(e.sk.t)}</div>`).join('')}</div><div class="card"><h3 style="font-size:18px">設問の型別　1周目の正解率</h3>${qt.length?`<table class="st">${qt.map(([k,v])=>`<tr><td>${QT[k]}</td><td class="n">${v.c} / ${v.a}</td><td class="n">${Math.round(v.c/v.a*100)}%</td></tr>`).join('')}</table>`:'<p class="mute">まだ記録がありません。</p>'}</div><div class="card"><h3 style="font-size:18px">保護者に送る記録</h3><textarea id="rt" rows="8" readonly>${esc(recText())}</textarea><button class="btn" data-a="cp">記録の文章をコピー</button></div><div class="card"><h3 style="font-size:18px">別の端末に記録を移す</h3><p class="mute">前の端末の「記録の控え（KTR:…）」を貼って読み込みます。</p><textarea id="im" rows="3" placeholder="KTR:..."></textarea><button class="btn sub" data-a="imp">読み込む</button></div><p class="mute">バージョン：${VER}<br>お話・問題は全てオリジナルです（共通テストの出題形式を参考にしています）。</p></div>`);
+  render(top('記録')+`<div class="wrap">${msg?`<div class="card" style="border-color:var(--g)">${esc(msg)}</div>`:''}${ptsCard()}<div class="card"><h3 style="font-size:18px">身に付けたスキル</h3>${EPS.map(e=>`<div style="margin:4px 0">${S.done[e.id]?'✅':'⬜'} 第${e.no}章　${esc(e.sk.t)}</div>`).join('')}</div><div class="card"><h3 style="font-size:18px">設問の型別　1周目の正解率</h3>${qt.length?`<table class="st">${qt.map(([k,v])=>`<tr><td>${QT[k]}</td><td class="n">${v.c} / ${v.a}</td><td class="n">${Math.round(v.c/v.a*100)}%</td></tr>`).join('')}</table>`:'<p class="mute">まだ記録がありません。</p>'}</div><div class="card"><h3 style="font-size:18px">保護者に送る記録</h3>${(()=>{const t=recText();return PTW.lineNote(t)+`<textarea id="rt" rows="8" readonly>${esc(t)}</textarea>`})()}<button class="btn" data-a="cp">記録の文章をコピー</button><div class="wl-fbtns"><button data-a="fsv">📤 ファイルで送る・保存</button></div></div><div class="card"><h3 style="font-size:18px">別の端末に記録を移す</h3><p class="mute">前の端末の「記録の控え（KTR:…）」を貼って読み込みます。</p><textarea id="im" rows="3" placeholder="KTR:..."></textarea><button class="btn sub" data-a="imp">読み込む</button><div class="wl-fbtns"><button data-a="fld">📂 ファイルから読み込む</button></div></div><p class="mute">バージョン：${VER}<br>お話・問題は全てオリジナルです（共通テストの出題形式を参考にしています）。</p></div>`);
 }
 
 // ---------- 操作 ----------
@@ -643,7 +643,8 @@ document.addEventListener('click',ev=>{
    u1:()=>{const n=Math.floor(+$('#un').value);if(!(n>=1))return useS('1以上の数を入れてね');if(n>S.pts)return useS(S.pts+'pt までしか引き出せないよ');useN=n;useC()},
    u2:()=>{S.pts-=useN;S.used.push({d:today(),n:useN,left:S.pts});if(S.used.length>100)S.used=S.used.slice(-100);save();render(top('ポイントを使う')+`<div class="wrap"><div class="card" style="text-align:center"><div class="big">🎁 ${useN}pt 引き出しました</div><p>残り ${S.pts}pt</p><button class="btn" data-a="home">ホームへ</button></div></div>`)},
    cp:()=>{const ta=$('#rt');const done=()=>toast('コピーしました。LINEなどに貼ってね');try{navigator.clipboard.writeText(ta.value).then(done,()=>{ta.select();toast('選択しました。長押しでコピーしてね')})}catch(e){ta.select();toast('選択しました。長押しでコピーしてね')}},
-   imp:()=>{const v=$('#im').value.trim();const m=v.match(/KTR:([A-Za-z0-9+/=]+)/);if(!m)return recS('控えの形が違うようです（KTR: で始まる文字を貼ってね）');try{const o=JSON.parse(decodeURIComponent(escape(atob(m[1]))));S=Object.assign(JSON.parse(JSON.stringify(DEF)),o,{prog:null});applyNames();save();recS('記録を読み込みました')}catch(e){recS('読み込めませんでした')}}
+   fsv:()=>{PTW.share('長文',recText()).then(r=>{if(r==='saved')toast('ファイルに保存しました（ダウンロード）')})},fld:()=>PTW.pick(t=>{$('#im').value=t;A.imp()}),
+   imp:()=>{const v=$('#im').value.trim();const c=PTW.grab(v,'KTR');if(!c)return recS('控えの形が違うようです（KTR: で始まる文字を貼ってね）');try{const o=PTW.unpack(c);S=Object.assign(JSON.parse(JSON.stringify(DEF)),o,{prog:null});applyNames();save();recS('記録を読み込みました')}catch(e){recS('読み込めませんでした')}}
   };
   if(A[a])A[a]();
 });

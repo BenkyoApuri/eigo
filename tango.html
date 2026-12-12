@@ -118,7 +118,7 @@ const WORDS = [{"w": "will", "p": "名", "m": "意志、遺言", "s": "She showe
 const WMAP = Object.fromEntries(WORDS.map(x=>[x.w,x]));
 const KEY = 'kjuken_english_mobile_v2';
 const PH_N = 3;
-const APP_VER = '2026-12-10c（750語）';
+const APP_VER = '2026-12-12（750語・控えを圧縮・復習の選択肢を毎回入れかえ）';
 const GOAL_TOTAL = 2024, GOAL_DATE = '2027-03-31', DAILY = 20, REVIEW_N = 10;
 
 /* ===== 記録 ===== */
@@ -323,6 +323,9 @@ function similar(x){
   return SIMCACHE[x.w]=arr;
 }
 function shuffle(a){ a=a.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]] } return a }
+/* 単語ごとに、前に出したまちがいの選択肢を覚えておく（最新9個）。次はそれ以外から選ぶ */
+function roOf(w){ return (S.ro&&S.ro[w])||[] }
+function roAdd(w,list){ S.ro=S.ro||{}; S.ro[w]=roOf(w).filter(m=>!list.includes(m)).concat(list).slice(-9) }
 function distractors(x, round, used){
   // 1周目：やさしい選択肢 / 2周目：同じ品詞のほかの語 / 3周目〜：形や成り立ちが似た語
   let cand=[];
@@ -535,7 +538,8 @@ function reviewQ(){
   </div>`)
 }
 APP.revChoice=function(){ const T=S.today, x=WMAP[T.cur.w];
-  T.cur.opts=shuffle([x.m,...distractors(x, 2+Math.floor(Math.random()*3), null)]); save();
+  const d=distractors(x, 2+Math.floor(Math.random()*3), new Set(roOf(x.w)));
+  T.cur.opts=shuffle([x.m,...d]); roAdd(x.w,d); save();
   qView('① 復習', `${T.ri+1} / ${T.review.length}`, x, T.cur.opts, 'APP.revAns') };
 APP.revKnow=function(){ const x=WMAP[S.today.cur.w];
   document.getElementById('rv').innerHTML=`<div class="trans"><div><b>${esc(head(x))}</b>＝${esc(x.m)}</div>${setLine(x)}<div style="margin-top:4px">${esc(x.sj)}</div></div>
@@ -613,7 +617,7 @@ function dotsHtml(){ const T=S.today; const left=new Set(T.todo.slice(T.ni)); re
 APP.newUnk=function(){ const T=S.today; T.cur.guess=true; save(); go() };
 APP.newAns=function(k){
   const T=S.today; const x=WMAP[T.cur.w]; const hit=T.cur.opts[k]===x.m; const guess=!!T.cur.guess; const ok=hit&&!guess;
-  T.used[x.w]=(T.used[x.w]||[]).concat(T.cur.opts.filter(o=>o!==x.m));
+  T.used[x.w]=(T.used[x.w]||[]).concat(T.cur.opts.filter(o=>o!==x.m)); roAdd(x.w,T.cur.opts.filter(o=>o!==x.m));
   if(!ok) T.wrong.push(x.w);
   logA(x.w,ok,'n'); save();
   const last=T.ni+1>=T.todo.length;
@@ -747,12 +751,14 @@ APP.menu=function(){
   ${statsHtml()}
   ${ladderHtml()}
   <div class="card"><div style="font-weight:700">記録を作る</div><div class="muted">コピーしてLINEなどで送ってね。</div>
-  <textarea id="rec" readonly>${esc(recordText())}</textarea><button class="primary" onclick="APP.copy()">コピー</button></div>
+  ${(()=>{ const t=recordText(); return `${PTW.lineNote(t)}<textarea id="rec" readonly>${esc(t)}</textarea>` })()}<button class="primary" onclick="APP.copy()">コピー</button>
+  <div class="wl-fbtns"><button onclick="APP.fsave()">📤 ファイルで送る・保存</button></div></div>
   <div class="card"><div class="muted">バージョン：${esc(APP_VER)}</div></div>
   <div class="card"><div style="font-weight:700">読み上げの確認</div><div class="muted" id="vinfo">音声を調べています…</div>
   <div class="links"><button onclick="APP.vtest(false)">🔊 テスト（英語の声）</button><button onclick="APP.vtest(true)">🔊 テスト（声を指定しない）</button></div></div>
   <div class="card"><div style="font-weight:700">別の端末に記録を移す</div><div class="muted">送った文章をそのまま貼って「読み込む」（EN26: の部分だけ読み取ります）。</div>
-  <textarea id="imp" placeholder="ここに貼る"></textarea><button onclick="APP.imp()">読み込む</button></div>`);
+  <textarea id="imp" placeholder="ここに貼る"></textarea><button onclick="APP.imp()">読み込む</button>
+  <div class="wl-fbtns"><button onclick="APP.fload()">📂 ファイルから読み込む</button></div></div>`);
   voiceInfo(); setTimeout(voiceInfo,800);
 };
 function recordText(){
@@ -767,7 +773,7 @@ function recordText(){
   L.push('まちがえやすい単語：'+(hard.map(headW).join(', ')||'なし'));
   const ph=Object.entries(S.phr||{}).filter(([w,p])=>!p.done&&WMAP[w]&&WMAP[w].ph).map(([w])=>WMAP[w].ph.k);
   L.push('復習中の熟語・構文：'+(ph.length?ph.length+'個（'+ph.slice(0,8).join(' / ')+'）':'なし'));
-  L.push(''); L.push('記録の控え：EN26:'+btoa(unescape(encodeURIComponent(JSON.stringify(Object.assign({},S,{log:S.log.slice(-800)}))))));
+  L.push(''); L.push('記録の控え：EN26:'+PTW.pack(packS()));
   return L.join('\n');
 }
 APP.vtest=function(noVoice){ speakDevice('Hello! This is a test.',false,{noVoice}) };
@@ -779,7 +785,20 @@ function voiceInfo(){
   el.textContent=`音声の数：${vs.length}（英語 ${en.length}）／使う声：${v?v.name+'（'+v.lang+'）':'なし'}${TTS?'／Claudeの読み上げ：あり':''}`;
 }
 APP.copy=function(){ const t=$('#rec'); t.select(); try{ navigator.clipboard.writeText(t.value).then(()=>toast('コピーしました'),()=>{ document.execCommand('copy'); toast('コピーしました') }) }catch(e){ document.execCommand('copy'); toast('コピーしました') } };
-APP.imp=function(){ const m=$('#imp').value.match(/EN26:([A-Za-z0-9+\/=]+)/); if(!m){ toast('EN26: で始まる記録が見つかりません'); return } try{ S=Object.assign(blank(), JSON.parse(decodeURIComponent(escape(atob(m[1]))))); save(); toast('記録を読み込みました'); home() }catch(e){ toast('読み込めませんでした') } };
+/* 控えの形：日付は 2026-01-01 からの日数、履歴は [日, 単語, 正誤と種類] を1列に並べる */
+const D0=Date.UTC(2026,0,1); const dN=s=>Math.round((Date.parse(s+'T00:00:00Z')-D0)/864e5); const dS=n=>new Date(D0+n*864e5).toISOString().slice(0,10);
+const LK=['n','r','p'];
+function packS(){ const o=Object.assign({},S); delete o.ro;
+  o.learned=Object.entries(S.learned).map(([w,l])=>{ const r=Object.assign({},l); delete r.d; delete r.miss; delete r.seen; const a=[w,dN(l.d),l.miss||0,l.seen||0]; if(Object.keys(r).length) a.push(r); return a });
+  o.log=[].concat(...S.log.slice(-800).map(a=>{ const k=LK.indexOf(a[3]); return [dN(a[0]), a[1], k<0?(a[2]?1:0)+':'+a[3]:k*2+(a[2]?1:0)] }));
+  o._f=2; return o }
+function unpackS(o){ if(o._f!==2) return o;
+  const L={}; for(const a of o.learned){ L[a[0]]=Object.assign({d:dS(a[1]),miss:a[2],seen:a[3]},a[4]||{}) } o.learned=L;
+  const g=[]; for(let i=0;i+2<o.log.length;i+=3){ const c=o.log[i+2]; g.push(typeof c==='number'?[dS(o.log[i]),o.log[i+1],c%2,LK[c>>1]]:[dS(o.log[i]),o.log[i+1],+c.split(':')[0],c.split(':').slice(1).join(':')]) } o.log=g;
+  delete o._f; return o }
+APP.imp=function(txt){ const c=PTW.grab(txt!=null?txt:$('#imp').value,'EN26'); if(!c){ toast('EN26: で始まる記録が見つかりません'); return } try{ const ro=S.ro; S=Object.assign(blank(), unpackS(PTW.unpack(c))); if(ro) S.ro=ro; save(); toast('記録を読み込みました'); home() }catch(e){ toast('読み込めませんでした。最後まで全部コピーされているか確かめてね') } };
+APP.fsave=function(){ PTW.share('英単語',recordText()).then(r=>{ if(r==='saved') toast('ファイルに保存しました（ダウンロード）') }) };
+APP.fload=function(){ PTW.pick(t=>APP.imp(t)) };
 
 home();
 }
